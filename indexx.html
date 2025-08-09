@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Visualizador de Datos - Firebase</title>
+  <script src="https://www.gstatic.com/firebasejs/8.4.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.4.1/firebase-database.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gaugeJS/dist/gauge.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial; background: #f4f4f4; padding: 20px; }
+    h1 { text-align: center; }
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #fff; border-radius: 10px; padding: 20px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1); text-align: center;
+    }
+    .label { font-weight: bold; margin-bottom: 10px; }
+    .icon {
+      width: 60px;
+      height: 60px;
+      margin-top: 10px;
+      transition: fill 0.3s ease;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+    }
+    #distanceChart {
+      width: 300px !important;
+      height: 200px !important;
+      margin: 20px auto;
+    }
+    .button {
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 5px;
+      color: white;
+    }
+    #motorButton {
+      background-color: #ff0000;
+    }
+    #digitalButton {
+      background-color: #ff0000;
+    }
+    .button.on {
+      background-color: #00ff00;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Visualización de Datos</h1>
+
+  <div class="container">
+    <!-- Distancia y Buzzer -->
+    <div class="card">
+      <p class="label">Distancia (cm): <span id="distancia">--</span></p>
+      <canvas id="distanceChart"></canvas>
+      <p class="label">Estado del Buzzer: <span id="buzzer">--</span></p>
+      <svg id="bocina" class="icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path id="bocina-path"
+          d="M11 5L6 9H2V15H6L11 19V5ZM18 9C19.6569 9 21 10.3431 21 12C21 13.6569 19.6569 15 18 15V9Z"
+          stroke="#aaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- Velocidad Motor -->
+    <div class="card">
+      <p class="label">Velocidad motor</p>
+      <canvas id="tacometro" width="300" height="300"></canvas>
+      <p class="label">Valor pot: <span id="valorPot">--</span></p>
+      <p class="label">Estado motor: <span id="estadoMotor">--</span></p>
+      <p class="label">Sentido giro: <span id="sentidoMotor">--</span></p>
+      <button id="motorButton" class="button" onclick="toggleMotor()">Start/Stop</button>
+    </div>
+
+    <!-- LDR -->
+    <div class="card">
+      <p class="label">Valor LDR: <span id="ldr">--</span></p>
+      <p class="label">Estado del LED: <span id="ledEstado">--</span></p>
+      <svg id="bombilla" class="icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path id="bombilla-path"
+          d="M9 21H15M10 21V22C10 22.5523 10.4477 23 11 23H13C13.5523 23 14 22.5523 14 22V21M12 2C8.68629 2 6 4.68629 6 8C6 9.89176 7.13214 11.5464 8.77782 12.3272C9.25626 12.5605 9.58313 13.0226 9.58313 13.5425V14C9.58313 14.5523 10.0308 15 10.5831 15H13.4169C13.9692 15 14.4169 14.5523 14.4169 14V13.5425C14.4169 13.0226 14.7437 12.5605 15.2222 12.3272C16.8679 11.5464 18 9.89176 18 8C18 4.68629 15.3137 2 12 2Z"
+          stroke="#aaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- Digital LED -->
+    <div class="card">
+      <p class="label">Estado Digital LED: <span id="digitalLed">--</span></p>
+      <button id="digitalButton" class="button" onclick="toggleDigitalLed()">On/Off</button>
+      <svg id="digitalBombilla" class="icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path id="digital-bombilla-path"
+          d="M9 21H15M10 21V22C10 22.5523 10.4477 23 11 23H13C13.5523 23 14 22.5523 14 22V21M12 2C8.68629 2 6 4.68629 6 8C6 9.89176 7.13214 11.5464 8.77782 12.3272C9.25626 12.5605 9.58313 13.0226 9.58313 13.5425V14C9.58313 14.5523 10.0308 15 10.5831 15H13.4169C13.9692 15 14.4169 14.5523 14.4169 14V13.5425C14.4169 13.0226 14.7437 12.5605 15.2222 12.3272C16.8679 11.5464 18 9.89176 18 8C18 4.68629 15.3137 2 12 2Z"
+          stroke="#aaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    // Configuración de Firebase
+    var firebaseConfig = {
+      apiKey: "AIzaSyDIWggSB5bc5hYICBE1tmeCFiwAi4087Eo",
+      authDomain: "esp32databe.firebaseapp.com",
+      databaseURL: "https://esp32databe-default-rtdb.firebaseio.com",
+      projectId: "esp32databe",
+      storageBucket: "esp32databe.firebasestorage.app",
+      messagingSenderId: "132169707496",
+      appId: "1:132169707496:web:80879f125a386913553e5d"
+    };
+    firebase.initializeApp(firebaseConfig);
+
+    var db = firebase.database();
+
+    // Buzzer
+    db.ref("Actuadores/Buzzer_Estado").on("value", function(snapshot) {
+      const estado = snapshot.val();
+      const texto = document.getElementById("buzzer");
+      const bocina = document.getElementById("bocina-path");
+      if (estado === true) {
+        texto.innerText = "Encendido";
+        bocina.setAttribute("stroke", "#FFD700");
+      } else if (estado === false) {
+        texto.innerText = "Apagado";
+        bocina.setAttribute("stroke", "#ccc");
+      } else {
+        texto.innerText = "--";
+        bocina.setAttribute("stroke", "#aaa");
+      }
+    });
+
+    // Distancia
+    let distanceData = [];
+    let timeData = [];
+    db.ref("Sensores").on("value", function(snapshot) {
+      const data = snapshot.val();
+      if (data && data.distancia !== undefined) {
+        document.getElementById("distancia").innerText = parseFloat(data.distancia).toFixed(2);
+        const now = new Date().toLocaleTimeString();
+        distanceData.push(parseFloat(data.distancia));
+        timeData.push(now);
+        if (distanceData.length > 10) {
+          distanceData.shift();
+          timeData.shift();
+        }
+        updateChart();
+      }
+    });
+
+    // Tacómetro Gauge.js
+    var opts = {
+      angle: 0.3,
+      lineWidth: 0.4,
+      radiusScale: 1.0,
+      pointer: {
+        length: 0.7,
+        strokeWidth: 0.05,
+        color: '#000000'
+      },
+      limitMax: false,
+      limitMin: false,
+      colorStart: '#6FADCF',
+      colorStop: '#8FC0DA',
+      strokeColor: '#E0E0E0',
+      generateGradient: true,
+      highDpiSupport: true,
+      staticLabels: {
+        font: "12px sans-serif",
+        labels: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+        color: "#000",
+        fractionDigits: 0
+      }
+    };
+
+    var target = document.getElementById('tacometro');
+    var gauge = new Gauge(target).setOptions(opts);
+    gauge.maxValue = 100;
+    gauge.setMinValue(10);
+    gauge.animationSpeed = 32;
+    gauge.set(10);
+
+    // Potenciómetro
+    db.ref("Sensores/potenciometro").on("value", function(snapshot) {
+      const pot = snapshot.val();
+      if (pot !== null) {
+        document.getElementById("valorPot").innerText = pot;
+        const porcentaje = Math.max(10, Math.round((pot / 4095) * 90 + 10));
+        gauge.set(porcentaje);
+      }
+    });
+
+    // Estado Motor
+    db.ref("Actuadores/estado_motor").on("value", function(snapshot) {
+      const estado = snapshot.val();
+      document.getElementById("estadoMotor").innerText = estado !== null ? estado.toString() : "--";
+    });
+
+    // Sentido Motor
+    db.ref("Actuadores/sentido_Motor").on("value", function(snapshot) {
+      const sentido = snapshot.val();
+      document.getElementById("sentidoMotor").innerText = sentido !== null ? sentido.toString() : "--";
+    });
+
+    // Motor Button
+    let motorState = false;
+    let ledState = false;
+    function toggleMotor() {
+      motorState = !motorState;
+      db.ref("LED/Motor").set(motorState);
+      const button = document.getElementById("motorButton");
+      button.className = "button " + (motorState ? "on" : "");
+      button.textContent = motorState ? "Motor Encendido" : "Start/Stop";
+      updateButtonColors();
+    }
+
+    // LDR
+    db.ref("Sensores/ldr_data").on("value", function(snapshot) {
+      const ldr = snapshot.val();
+      if (ldr !== null) {
+        document.getElementById("ldr").innerText = ldr;
+      }
+    });
+
+    db.ref("Actuadores/Led_Estado").on("value", function(snapshot) {
+      const estado = snapshot.val();
+      ledState = estado === true;
+      const bombilla = document.getElementById("bombilla-path");
+      if (estado === true) {
+        document.getElementById("ledEstado").innerText = "Encendido";
+        bombilla.setAttribute("stroke", "#FFD700");
+      } else if (estado === false) {
+        document.getElementById("ledEstado").innerText = "Apagado";
+        bombilla.setAttribute("stroke", "#ccc");
+      } else {
+        document.getElementById("ledEstado").innerText = "--";
+        bombilla.setAttribute("stroke", "#aaa");
+      }
+      updateButtonColors();
+    });
+
+    // Digital LED Button
+    let digitalState = false;
+    function toggleDigitalLed() {
+      digitalState = !digitalState;
+      db.ref("LED/digital").set(digitalState);
+      const button = document.getElementById("digitalButton");
+      button.className = "button " + (digitalState ? "on" : "");
+      button.textContent = digitalState ? "LED Encendido" : "On/Off";
+      const digitalBombilla = document.getElementById("digital-bombilla-path");
+      digitalBombilla.setAttribute("stroke", digitalState ? "#FFD700" : "#ccc");
+    }
+
+    // Chart for Distance vs Time
+    var ctx = document.getElementById('distanceChart').getContext('2d');
+    var distanceChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: timeData,
+        datasets: [{
+          label: 'Distancia (cm)',
+          data: distanceData,
+          borderColor: 'rgba(75, 192, 192, 1)',
+          fill: false
+        }]
+      },
+      options: {
+        scales: {
+          y: {
+            beginAtZero: true
+          }
+        }
+      }
+    });
+
+    function updateChart() {
+      distanceChart.data.labels = timeData;
+      distanceChart.data.datasets[0].data = distanceData;
+      distanceChart.update();
+    }
+
+    // Update Button Colors
+    function updateButtonColors() {
+      const motorButton = document.getElementById("motorButton");
+      const digitalButton = document.getElementById("digitalButton");
+      if (motorState && ledState) {
+        motorButton.className = "button on";
+        digitalButton.className = "button on";
+      } else {
+        motorButton.className = "button " + (motorState ? "on" : "");
+        digitalButton.className = "button " + (digitalState ? "on" : "");
+      }
+    }
+  </script>
+
+</body>
+</html>
